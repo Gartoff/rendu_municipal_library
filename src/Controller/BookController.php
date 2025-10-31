@@ -10,6 +10,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[Route('/book')]
 class BookController extends AbstractController
@@ -23,17 +24,30 @@ class BookController extends AbstractController
     }
 
     #[Route('/new', name: 'app_book_new', methods: ['GET', 'POST'])]
-    public function new(Request $request, EntityManagerInterface $entityManager): Response
+    public function new(Request $request, EntityManagerInterface $entityManager, ValidatorInterface $validator): Response
     {
         $book = new Book();
         $form = $this->createForm(BookType::class, $book);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $entityManager->persist($book);
-            $entityManager->flush();
+        if ($form->isSubmitted()) {
+            $errors = $validator->validate($book);
 
-            return $this->redirectToRoute('app_book_index', [], Response::HTTP_SEE_OTHER);
+            if (count($errors) > 0) {
+                return $this->render('book/new.html.twig', [
+                    'book' => $book,
+                    'form' => $form,
+                    'errors' => $errors,
+                ]);
+            }
+
+            if ($form->isValid()) {
+                $entityManager->persist($book);
+                $entityManager->flush();
+
+                $this->addFlash('success', 'Le livre a bien été ajouté !');
+                return $this->redirectToRoute('app_book_index');
+            }
         }
 
         return $this->render('book/new.html.twig', [
@@ -51,15 +65,28 @@ class BookController extends AbstractController
     }
 
     #[Route('/{id}/edit', name: 'app_book_edit', methods: ['GET', 'POST'])]
-    public function edit(Request $request, Book $book, EntityManagerInterface $entityManager): Response
+    public function edit(Request $request, Book $book, EntityManagerInterface $entityManager, ValidatorInterface $validator): Response
     {
         $form = $this->createForm(BookType::class, $book);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $entityManager->flush();
+        if ($form->isSubmitted()) {
+            $errors = $validator->validate($book);
 
-            return $this->redirectToRoute('app_book_index', [], Response::HTTP_SEE_OTHER);
+            if (count($errors) > 0) {
+                return $this->render('book/edit.html.twig', [
+                    'book' => $book,
+                    'form' => $form,
+                    'errors' => $errors,
+                ]);
+            }
+
+            if ($form->isValid()) {
+                $entityManager->flush();
+
+                $this->addFlash('success', 'Le livre a bien été modifié !');
+                return $this->redirectToRoute('app_book_index');
+            }
         }
 
         return $this->render('book/edit.html.twig', [
@@ -74,8 +101,9 @@ class BookController extends AbstractController
         if ($this->isCsrfTokenValid('delete'.$book->getId(), $request->request->get('_token'))) {
             $entityManager->remove($book);
             $entityManager->flush();
+            $this->addFlash('success', 'Le livre a bien été supprimé !');
         }
 
-        return $this->redirectToRoute('app_book_index', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('app_book_index');
     }
 }
